@@ -10,6 +10,8 @@
     html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#030205; }
     body { color:#f6dce9; font-family: Georgia, 'Songti SC', serif; }
     canvas { display:block; width:100%; height:100%; touch-action:manipulation; }
+    #particle-fx { position:fixed; inset:0; z-index:1; pointer-events:none; }
+    .replay { z-index:2; }
     .replay { position:fixed; right:20px; bottom:18px; padding:9px 15px; border:1px solid rgba(248,194,220,.26); border-radius:20px; color:rgba(255,224,240,.76); background:rgba(20,10,18,.45); font:12px system-ui,sans-serif; cursor:pointer; letter-spacing:.08em; backdrop-filter:blur(10px); }
     .replay:hover,.replay:focus-visible { color:white; border-color:#f4a8ce; outline:none; }
     @media(max-width:700px){ .replay{right:12px;bottom:calc(12px + env(safe-area-inset-bottom));font-size:11px;} }
@@ -18,6 +20,7 @@
 </head>
 <body>
 <canvas id="scene" aria-label="粉色星光汇聚成一棵圣诞树，祝你圣诞快乐"></canvas>
+<canvas id="particle-fx" aria-hidden="true"></canvas>
 <button class="replay" type="button" aria-label="重新播放圣诞树动画">↻ 重新播放</button>
 <script>
 (() => {
@@ -63,6 +66,91 @@
     const irregular=1+.08*Math.sin(y*43+a*3)+.045*Math.cos(a*7-y*31);
     needles.push({x:Math.cos(a)*r*irregular,z:Math.sin(a)*r*irregular,y:y+rand(-.009,.009),size:rand(.48,1.35),phase:rand(0,7),c:Math.floor(rand(0,palette.length)),drift:rand(-1,1),delay:rand(0,.25)});
   }
+  // Hardware-accelerated glowing particles: no external libraries or downloads.
+  const fx=document.getElementById('particle-fx');
+  let gl=null, particleDraw=null;
+  try {
+    gl=fx.getContext('webgl',{alpha:true,antialias:false,premultipliedAlpha:true,depth:false});
+    if(gl){
+      const vertex=`
+        attribute vec3 aPos; attribute vec3 aColor; attribute vec4 aMeta;
+        uniform vec2 uViewport; uniform vec4 uLayout;
+        uniform float uTime,uGrowth,uAngle,uRibbon,uDpr;
+        varying vec3 vColor; varying float vAlpha;
+        void main(){
+          float x=aPos.x,z=aPos.y,y=aPos.z;
+          float cs=cos(uAngle), sn=sin(uAngle);
+          float px=x*cs-z*sn, depth=x*sn+z*cs;
+          float local=smoothstep(0.0,1.0,clamp((uGrowth-aMeta.z*.20)*1.20,0.0,1.0));
+          float flow=1.0-local, swirl=aMeta.y+flow*4.5+y*4.0;
+          float sx=uLayout.x+(sin(swirl)*.20+aMeta.w*.68)*uLayout.w*flow;
+          float sy=uLayout.y+uLayout.z-y*uLayout.z*(.12+.88*local)+cos(swirl)*uLayout.z*.025*flow;
+          vec2 target=vec2(uLayout.x+px*uLayout.w,uLayout.y+y*uLayout.z+depth*uLayout.w*.10);
+          vec2 pos=mix(vec2(sx,sy),target,local);
+          float alpha=clamp((uGrowth-.02)*6.0,0.0,1.0)*(.48+.52*local);
+          if(aMeta.z<0.0){
+            float u=-aMeta.z; float theta=u*31.7301+uAngle*.65;
+            float rr=(.96-u*.84); float dx=sin(theta)*rr, dz=cos(theta)*rr;
+            pos=vec2(uLayout.x+(dx+aPos.x)*uLayout.w,uLayout.y+uLayout.z-u*uLayout.z*.9+(dz*.12+aPos.z)*uLayout.w);
+            alpha=smoothstep(-.035,.035,uRibbon-u);
+          }
+          float pulse=.68+.32*sin(uTime*(1.5+aMeta.x*.28)+aMeta.y);
+          vAlpha=alpha*(.62+.38*pulse)*(.88+clamp(depth,-.6,.6)*.18);
+          vColor=aColor;
+          vec2 ndc=vec2(pos.x/uViewport.x*2.0-1.0,1.0-pos.y/uViewport.y*2.0);
+          gl_Position=vec4(ndc,0.0,1.0);
+          gl_PointSize=max(1.0,aMeta.x*uDpr*(1.0+0.20*sin(uTime*1.8+aMeta.y)));
+        }`;
+      const fragment=`precision mediump float; varying vec3 vColor; varying float vAlpha;
+        void main(){float d=length(gl_PointCoord-vec2(.5))*2.0; float a=(1.0-smoothstep(.05,1.0,d)); a=a*a; if(a<.004)discard; gl_FragColor=vec4(vColor,vAlpha*a);}`;
+      function compile(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
+      const program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,vertex));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
+      const data=[];
+      const colors=[[.75,.38,.61],[.92,.60,.78],[1,.81,.91],[1,.96,1],[.88,.54,.77],[1,.72,.86]];
+      function emit(x,z,y,size,phase,delay,drift,col){const c=colors[col];data.push(x,z,y,c[0],c[1],c[2],size,phase,delay,drift);}
+      // Organic, overlapping tiers. Branches droop at their tips and are built of fine individual points.
+      for(let tier=0;tier<14;tier++){
+        const y=.10+tier*.058, extent=Math.pow(y+.065,.76)*.91;
+        const count=14+tier*2;
+        for(let b=0;b<count;b++){
+          const angle=b/count*Math.PI*2+rand(-.14,.14), len=extent*rand(.78,1.12), phase=rand(0,7);
+          const n=Math.round((tier<4?165:220)*(portrait?.52:1));
+          for(let j=0;j<n;j++){
+            const u=Math.pow(Math.random(),.68), rr=len*u+rand(-.016,.016), spray=(.035+.08*(1-u))*rand(-1,1), az=angle+spray;
+            const yy=y+.07*u*u+rand(-.023,.023)*(1.05-u);
+            const rare=Math.random();const size=rare>.995?rand(3.6,6.5):rare>.91?rand(1.9,3.5):rand(.9,2.2);
+            emit(Math.cos(az)*rr,Math.sin(az)*rr,yy,size,phase+rand(-1,1),rand(0,.25),rand(-1,1),Math.floor(rand(0,colors.length)));
+          }
+        }
+      }
+      // Finer volume points fill the silhouette; biased towards the perimeter for full, soft foliage.
+      for(let i=0;i<(portrait?26000:50000);i++){
+        const y=rand(.105,.91), az=rand(0,Math.PI*2), r=Math.pow(Math.random(),.58)*Math.pow(y+.04,.76)*.87;
+        const wave=1+.07*sinSafe(y*45+az*3)+.04*Math.cos(az*7-y*31), rare=Math.random();
+        emit(Math.cos(az)*r*wave,Math.sin(az)*r*wave,y,rare>.98?rand(2.6,4.8):rand(.85,2),rand(0,7),rand(0,.25),rand(-1,1),Math.floor(rand(0,colors.length)));
+      }
+      function sinSafe(x){return Math.sin(x)}
+      // Ribbon is composed exclusively of sparkling points, with loose particle trails, not strokes.
+      for(let i=0;i<(portrait?7000:15000);i++){
+        const u=rand(.00001,.99999), tight=Math.random()>.15, jitter=tight?.008:.028, rare=Math.random();
+        emit(rand(-jitter,jitter),0,rand(-jitter,jitter),rare>.965?rand(3,5.5):rand(1,2.8),rand(0,7),-u,0,rare>.75?3:5);
+      }
+      const arr=new Float32Array(data), buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
+      const stride=10*4;
+      for(const [name,size,off] of [['aPos',3,0],['aColor',3,3],['aMeta',4,6]]){const loc=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,stride,off*4);}
+      const u={};for(const name of ['uViewport','uLayout','uTime','uGrowth','uAngle','uRibbon','uDpr'])u[name]=gl.getUniformLocation(program,name);
+      gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+      particleDraw=(t)=>{
+        const fw=Math.round(w*dpr),fh=Math.round(h*dpr);if(fx.width!==fw||fx.height!==fh){fx.width=fw;fx.height=fh;gl.viewport(0,0,fw,fh)}
+        gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(program);
+        gl.uniform2f(u.uViewport,w,h);gl.uniform4f(u.uLayout,cx,top,treeH,radius);
+        gl.uniform1f(u.uTime,t);gl.uniform1f(u.uGrowth,smooth((t-1.3)/7.6));gl.uniform1f(u.uAngle,rotation+t*.045);gl.uniform1f(u.uRibbon,smooth((t-4.2)/7.2));gl.uniform1f(u.uDpr,dpr);
+        gl.drawArrays(gl.POINTS,0,arr.length/10);
+      };
+    }
+  }catch(e){ console.warn('Particle acceleration unavailable; using canvas fallback',e);gl=null;fx.style.display='none'; }
+  fx.addEventListener('webglcontextlost',e=>{e.preventDefault();particleDraw=null;fx.style.display='none';});
+
   const stars=Array.from({length:125},()=>({x:Math.random(),y:Math.random(),s:rand(.3,1.15),p:rand(0,7)}));
   const snow=Array.from({length:115},()=>({x:Math.random(),y:Math.random(),speed:rand(.007,.03),s:rand(.4,1.6),p:rand(0,6)}));
   const sparks=Array.from({length:350},()=>({a:rand(0,Math.PI*2),r:rand(.15,1),p:rand(0,20),s:rand(.4,1.6)}));
@@ -106,7 +194,7 @@
     }
     // Keep a stable subset on compact screens to reduce rendering work.
     const step=portrait?2:1;
-    for(let i=0;i<needles.length;i+=step){
+    if(!particleDraw) for(let i=0;i<needles.length;i+=step){
       const p=needles[i], depth=p.x*si+p.z*co, px=p.x*co-p.z*si;
       let local=smooth((growth-p.delay*.20)*1.20), yy=top+p.y*h, xx=cx+px*a;
       const flow=(1-local), swirl=p.phase+flow*4.5+p.y*4.0;
@@ -124,17 +212,23 @@
     ctx.restore();ctx.globalAlpha=1;
     // Pink ribbon appears from the foot of the tree and climbs in a continuous helix.
     const ribbon=smooth((t-4.2)/7.2), end=ribbon*5.05*Math.PI*2;
-    if(end>0){
-      ctx.save();ctx.globalCompositeOperation='screen';ctx.lineCap='round';ctx.lineJoin='round';
-      const path=new Path2D();let segments=Math.ceil(end*35);
-      for(let i=0;i<=segments;i++){let u=i/Math.max(1,segments), v=u*ribbon, theta=v*5.05*Math.PI*2+angle*.65;let rr=a*(.95-v*.85), x=cx+Math.sin(theta)*rr,y=base-v*h*.90+Math.cos(theta)*rr*.12;if(i===0)path.moveTo(x,y);else path.lineTo(x,y);}
-      ctx.strokeStyle='rgba(242,130,190,.09)';ctx.lineWidth=3;ctx.shadowColor='#ffb7e1';ctx.shadowBlur=10;ctx.stroke(path);
-      ctx.strokeStyle='rgba(255,222,242,.58)';ctx.lineWidth=.8;ctx.shadowBlur=4;ctx.stroke(path);ctx.restore();
-      let th=end+angle*.65,rr=a*(.95-ribbon*.85), hx=cx+Math.sin(th)*rr,hy=base-ribbon*h*.90+Math.cos(th)*rr*.12;
-      if(t<13)glow(hx,hy,treeH*.06,'rgba(255,239,251,.95)',.9);
+    if(end>0 && !particleDraw){
+      ctx.save();ctx.globalCompositeOperation='screen';
+      for(let i=0;i<1800;i++){
+        let u=(i+.5)/1800;if(u>ribbon)continue;
+        let theta=u*5.05*Math.PI*2+angle*.65,rr=a*(.95-u*.85);
+        let jitter=Math.sin(i*171.13)*.012, x=cx+(Math.sin(theta)*rr+jitter*a),y=base-u*h*.90+Math.cos(theta)*rr*.12+Math.cos(i*71.21)*a*.009;
+        let sz=(i%43===0?2.8:1.25)*(portrait?.8:1);ctx.globalAlpha=(.26+.45*(.5+.5*Math.sin(t*2+i)));
+        ctx.fillStyle=i%4?'#ffc9e7':'#fff4fb';ctx.fillRect(x,y,sz,sz);
+      }ctx.restore();ctx.globalAlpha=1;
     }
     const heart=smooth((t-9)/2.5);if(heart){
-      let x=cx,y=top-h*.018,s=Math.max(12,h*.032);ctx.save();ctx.globalAlpha=heart;ctx.strokeStyle='#ffe2f2';ctx.lineWidth=1.7;ctx.shadowColor='#ff8ccf';ctx.shadowBlur=14;ctx.beginPath();ctx.moveTo(x,y+s*.58);ctx.bezierCurveTo(x-s*1.8,y-s*.28,x-s*.85,y-s*1.1,x,y-s*.42);ctx.bezierCurveTo(x+s*.85,y-s*1.1,x+s*1.8,y-s*.28,x,y+s*.58);ctx.stroke();ctx.restore();glow(x,y,s*2.7,'rgba(255,201,231,.33)',heart);
+      let x=cx,y=top-h*.018,s=Math.max(12,h*.032);ctx.save();ctx.globalCompositeOperation='screen';
+      for(let i=0;i<360;i++){
+        let a=i/360*Math.PI*2, hx=16*Math.pow(Math.sin(a),3)/16, hy=-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))/16;
+        let spread=(i%3-1)*.08, size=(i%29===0?2.2:1.15);ctx.globalAlpha=heart*(.38+.5*(.5+.5*Math.sin(t*2+i)));
+        ctx.fillStyle=i%4?'#ffc8e7':'#fff7fc';ctx.fillRect(x+(hx+spread)*s,y+(hy+spread)*s,size,size);
+      }ctx.restore();glow(x,y,s*2.7,'rgba(255,201,231,.33)',heart);
     }
   }
   function label(t){
@@ -152,7 +246,7 @@
     ctx.fillText('愿这个冬天，爱与温暖常伴',tx,ty+title*.92);ctx.fillText('平安喜乐，圣诞快乐',tx,ty+title*.92+cn*1.8);ctx.restore();
   }
   function render(now){
-    let t=(now-start)/1000; if(now-last>1000/45){rotation+=(mouseX-rotation)*.015;background(t);ground(t);tree(t);label(t);last=now;} requestAnimationFrame(render);
+    let t=(now-start)/1000; if(now-last>1000/45){rotation+=(mouseX-rotation)*.015;background(t);ground(t);tree(t);label(t);if(particleDraw)particleDraw(t);last=now;} requestAnimationFrame(render);
   }
   replay.addEventListener('click',()=>{start=performance.now();});
   canvas.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')mouseX=((e.clientX/w)-.5)*.5;},{passive:true});
