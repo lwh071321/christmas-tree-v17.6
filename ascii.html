@@ -39,32 +39,28 @@
     else {treeH=Math.min(h*.77,w*.60);base=h*.88;top=base-treeH;radius=treeH*.53;cx=w*.49;}
   }
   addEventListener('resize',resize,{passive:true});resize();
-  // Each layer consists of tapered, slightly drooping branches, made of thousands of tiny luminous needles.
+  // One shared set of tapered boughs drives both WebGL and the canvas fallback.
   const needles=[];
   const palette=['#b471a1','#ddacc9','#eed1e2','#fff1f7','#c396bb','#f6dae8'];
   for(let layer=0;layer<8;layer++){
-    const y=.025+layer*.11;
-    const extent=Math.pow(y+.018,.85)*1.08;
-    const branches=11+layer*2;
+    const y=.012+layer*.107, extent=.07+layer*.14, branches=12+layer*2;
     for(let b=0;b<branches;b++){
-      const angle=(b/branches)*Math.PI*2+rand(-.18,.18), len=extent*rand(.78,1.08), skew=rand(-.12,.12);
-      const n=layer<3?105:135;
+      // Uneven branches fan out radially; clusters of tiny needles follow each twig.
+      const az=b/branches*Math.PI*2+rand(-.12,.12), len=extent*rand(.86,1.06);
+      const ca=Math.cos(az),sa=Math.sin(az), phase=rand(0,7), offset=rand(-.006,.006);
+      const n=portrait?300:430;
       for(let j=0;j<n;j++){
-        const u=Math.pow(Math.random(),.70), spread=(.018+.072*(1-u))*rand(-1,1);
-        const a=angle+skew*u+spread;
-        const rr=len*u+rand(-.018,.018);
-        const xx=Math.cos(a)*rr, zz=Math.sin(a)*rr;
-        const yy=y+.045*u*u+rand(-.020,.020)*(1.15-u);
-        needles.push({x:xx,z:zz,y:yy,size:rand(.38,1.45), phase:rand(0,7), c:Math.floor(rand(0,palette.length)), drift:rand(-1,1), delay:rand(0,.25)});
+        const u=Math.pow(Math.random(),.77), side=Math.random()<.5?-1:1;
+        const twig=Math.pow(Math.random(),.7), radial=len*(.12+.88*u)+rand(-.006,.006);
+        const lateral=side*len*.14*twig*(.45+.55*u)+rand(-.004,.004);
+        // The branch bends down toward its tip and the short twigs hang beneath it.
+        const yy=y+offset+.025*u+.052*u*u+.015*twig+rand(-.006,.006);
+        const rare=Math.random();
+        needles.push({x:ca*radial-sa*lateral,z:sa*radial+ca*lateral,y:yy,
+          size:rare>.995?rand(3.1,4.8):rare>.93?rand(1.7,2.7):rand(.8,1.8),
+          phase:phase+rand(-2,2),c:Math.floor(rand(0,palette.length)),drift:rand(-1,1),delay:rand(0,.25)});
       }
     }
-  }
-  // Small flecks provide a soft internal volume between boughs.
-  for(let i=0;i<15000;i++){
-    let y=rand(.025,.91), a=rand(0,Math.PI*2), r=Math.sqrt(Math.random())*Math.pow(y+.018,.85)*.95;
-    // Fine points between the main branches prevent visible gaps between tiers.
-    const irregular=1+.08*Math.sin(y*43+a*3)+.045*Math.cos(a*7-y*31);
-    needles.push({x:Math.cos(a)*r*irregular,z:Math.sin(a)*r*irregular,y:y+rand(-.009,.009),size:rand(.48,1.35),phase:rand(0,7),c:Math.floor(rand(0,palette.length)),drift:rand(-1,1),delay:rand(0,.25)});
   }
   // Hardware-accelerated glowing particles: no external libraries or downloads.
   const fx=document.getElementById('particle-fx');
@@ -86,7 +82,7 @@
           float flow=1.0-local, swirl=aMeta.y+flow*5.0+y*5.5+uTime*.35;
           float sx=uLayout.x+(sin(swirl)*(.15+.48*uGrowth)+aMeta.w*.28)*uLayout.w*flow;
           float sy=uLayout.y+uLayout.z-uGrowth*uLayout.z*.67+cos(swirl)*uLayout.z*.045*flow;
-          vec2 target=vec2(uLayout.x+px*uLayout.w,uLayout.y+y*uLayout.z+depth*uLayout.w*.10);
+          vec2 target=vec2(uLayout.x+px*uLayout.w,uLayout.y+y*uLayout.z+depth*uLayout.w*.055);
           vec2 pos=mix(vec2(sx,sy),target,local);
           float core=smoothstep(.04,.34,length(vec2(x,z))/max(y,.15));
           float alpha=clamp((uGrowth-.01)*7.0,0.0,1.0)*(.48+.52*local)*mix(.28,1.0,core);
@@ -113,31 +109,7 @@
       const data=[];
       const colors=[[.75,.38,.61],[.92,.60,.78],[1,.81,.91],[1,.96,1],[.88,.54,.77],[1,.72,.86]];
       function emit(x,z,y,size,phase,delay,drift,col){const c=colors[col];data.push(x,z,y,c[0],c[1],c[2],size,phase,delay,drift);}
-      // Uneven overlapping boughs, each with many short side branchlets that fan and droop.
-      for(let tier=0;tier<9;tier++){
-        const y=.025+tier*.10, extent=Math.pow(y+.018,.85)*(tier%2?1.08:1.16);
-        const count=11+tier*2;
-        for(let b=0;b<count;b++){
-          const angle=b/count*Math.PI*2+rand(-.24,.24), len=extent*rand(.76,1.16), phase=rand(0,7), rise=rand(-.035,.035);
-          const n=Math.round((tier<3?300:460)*(portrait?.52:1));
-          for(let j=0;j<n;j++){
-            const u=rand(.18,1), v=Math.pow(Math.random(),.75), side=Math.random()<.5?-1:1;
-            const rr=len*(u+v*.11*(1-u))+rand(-.014,.014);
-            const tangential=side*len*.32*(1-u*.55)*v+rand(-.018,.018);
-            const xx=Math.cos(angle)*rr-Math.sin(angle)*tangential, zz=Math.sin(angle)*rr+Math.cos(angle)*tangential;
-            const yy=y+rise+.065*u*u+.042*v+rand(-.020,.020);
-            const rare=Math.random();const size=rare>.995?rand(3.6,6.5):rare>.91?rand(1.9,3.5):rand(.9,2.2);
-            emit(xx,zz,yy,size,phase+rand(-2,2),rand(0,.25),rand(-1,1),Math.floor(rand(0,colors.length)));
-          }
-        }
-      }
-      // Finer volume points fill the silhouette; biased towards the perimeter for full, soft foliage.
-      for(let i=0;i<(portrait?26000:50000);i++){
-        const y=rand(.025,.91), az=rand(0,Math.PI*2), r=(.17+.83*Math.pow(Math.random(),.45))*Math.pow(y+.018,.85)*1.02;
-        const wave=1+.07*sinSafe(y*45+az*3)+.04*Math.cos(az*7-y*31), rare=Math.random();
-        emit(Math.cos(az)*r*wave,Math.sin(az)*r*wave,y,rare>.98?rand(2.6,4.8):rand(.85,2),rand(0,7),rand(0,.25),rand(-1,1),Math.floor(rand(0,colors.length)));
-      }
-      function sinSafe(x){return Math.sin(x)}
+      for(const p of needles)emit(p.x,p.z,p.y,p.size,p.phase,p.delay,p.drift,p.c);
       // A dense core and a softer halo make the climbing helix read as individual sparks.
       for(let i=0;i<(portrait?15000:26000);i++){
         const u=rand(.00001,.99999), core=Math.random()<.63, jitter=core?.016:.055, rare=Math.random();
@@ -201,17 +173,17 @@
         const yy=.13+k*.078, rr=a*Math.pow(yy+.05,.76)*.84;
         ctx.save();ctx.translate(cx+Math.sin(k*2.1)*a*.07,top+yy*h);ctx.scale(1,.34);
         const fog=ctx.createRadialGradient(0,0,0,0,0,Math.max(1,rr));
-        fog.addColorStop(0,`rgba(244,190,224,${.105*mist})`);
-        fog.addColorStop(.45,`rgba(219,151,200,${.055*mist})`);
+        fog.addColorStop(0,`rgba(244,190,224,${.035*mist})`);
+        fog.addColorStop(.45,`rgba(219,151,200,${.018*mist})`);
         fog.addColorStop(1,'rgba(214,136,190,0)');
         ctx.fillStyle=fog;ctx.fillRect(-rr,-rr,rr*2,rr*2);ctx.restore();
       }
     }
     // Keep a stable subset on compact screens to reduce rendering work.
-    const step=portrait?2:1;
+    const step=portrait?3:5;
     if(!particleDraw) for(let i=0;i<needles.length;i+=step){
       const p=needles[i], depth=p.x*si+p.z*co, px=p.x*co-p.z*si;
-      let local=smooth((growth-p.delay*.20)*1.20), yy=top+p.y*h, xx=cx+px*a;
+      let local=smooth((growth-p.delay*.20)*1.20), yy=top+p.y*h+depth*a*.055, xx=cx+px*a;
       const flow=(1-local), swirl=p.phase+flow*4.5+p.y*4.0;
       let sx=cx+(Math.sin(swirl)*a*.20+p.drift*a*.68)*flow;
       let sy=base-p.y*h*(.12+.88*local)+Math.cos(swirl)*h*.025*flow;
