@@ -43,8 +43,8 @@
   const needles=[];
   const palette=['#b471a1','#ddacc9','#eed1e2','#fff1f7','#c396bb','#f6dae8'];
   for(let layer=0;layer<8;layer++){
-    const y=.105+layer*.098;
-    const extent=Math.pow(y+.08,.76)*.95;
+    const y=.025+layer*.11;
+    const extent=Math.pow(y+.018,.85)*1.08;
     const branches=11+layer*2;
     for(let b=0;b<branches;b++){
       const angle=(b/branches)*Math.PI*2+rand(-.18,.18), len=extent*rand(.78,1.08), skew=rand(-.12,.12);
@@ -61,7 +61,7 @@
   }
   // Small flecks provide a soft internal volume between boughs.
   for(let i=0;i<15000;i++){
-    let y=rand(.12,.91), a=rand(0,Math.PI*2), r=Math.sqrt(Math.random())*Math.pow(y+.03,.76)*.82;
+    let y=rand(.025,.91), a=rand(0,Math.PI*2), r=Math.sqrt(Math.random())*Math.pow(y+.018,.85)*.95;
     // Fine points between the main branches prevent visible gaps between tiers.
     const irregular=1+.08*Math.sin(y*43+a*3)+.045*Math.cos(a*7-y*31);
     needles.push({x:Math.cos(a)*r*irregular,z:Math.sin(a)*r*irregular,y:y+rand(-.009,.009),size:rand(.48,1.35),phase:rand(0,7),c:Math.floor(rand(0,palette.length)),drift:rand(-1,1),delay:rand(0,.25)});
@@ -112,7 +112,7 @@
       function emit(x,z,y,size,phase,delay,drift,col){const c=colors[col];data.push(x,z,y,c[0],c[1],c[2],size,phase,delay,drift);}
       // Uneven overlapping boughs, each with many short side branchlets that fan and droop.
       for(let tier=0;tier<9;tier++){
-        const y=.11+tier*.091, extent=Math.pow(y+.09,.71)*(tier%2?.98:1.04);
+        const y=.025+tier*.10, extent=Math.pow(y+.018,.85)*(tier%2?1.08:1.16);
         const count=11+tier*2;
         for(let b=0;b<count;b++){
           const angle=b/count*Math.PI*2+rand(-.24,.24), len=extent*rand(.76,1.16), phase=rand(0,7), rise=rand(-.035,.035);
@@ -130,7 +130,7 @@
       }
       // Finer volume points fill the silhouette; biased towards the perimeter for full, soft foliage.
       for(let i=0;i<(portrait?26000:50000);i++){
-        const y=rand(.105,.91), az=rand(0,Math.PI*2), r=(.17+.83*Math.pow(Math.random(),.45))*Math.pow(y+.07,.71)*.88;
+        const y=rand(.025,.91), az=rand(0,Math.PI*2), r=(.17+.83*Math.pow(Math.random(),.45))*Math.pow(y+.018,.85)*1.02;
         const wave=1+.07*sinSafe(y*45+az*3)+.04*Math.cos(az*7-y*31), rare=Math.random();
         emit(Math.cos(az)*r*wave,Math.sin(az)*r*wave,y,rare>.98?rand(2.6,4.8):rand(.85,2),rand(0,7),rand(0,.25),rand(-1,1),Math.floor(rand(0,colors.length)));
       }
