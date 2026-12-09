@@ -35,8 +35,8 @@
     w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,1.6);
     canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
     portrait=w/h<1.2;
-    if(portrait){ treeH=Math.min(h*.56,w*1.25); base=h*.76;top=base-treeH;radius=Math.min(w*.37,treeH*.47);cx=w*.50; }
-    else {treeH=Math.min(h*.77,w*.60);base=h*.88;top=base-treeH;radius=treeH*.47;cx=w*.49;}
+    if(portrait){ treeH=Math.min(h*.62,w*1.40); base=h*.76;top=base-treeH;radius=Math.min(w*.43,treeH*.55);cx=w*.50; }
+    else {treeH=Math.min(h*.77,w*.60);base=h*.88;top=base-treeH;radius=treeH*.53;cx=w*.49;}
   }
   addEventListener('resize',resize,{passive:true});resize();
   // Each layer consists of tapered, slightly drooping branches, made of thousands of tiny luminous needles.
@@ -81,21 +81,23 @@
           float x=aPos.x,z=aPos.y,y=aPos.z;
           float cs=cos(uAngle), sn=sin(uAngle);
           float px=x*cs-z*sn, depth=x*sn+z*cs;
-          float local=smoothstep(0.0,1.0,clamp((uGrowth-aMeta.z*.20)*1.20,0.0,1.0));
-          float flow=1.0-local, swirl=aMeta.y+flow*4.5+y*4.0;
-          float sx=uLayout.x+(sin(swirl)*.20+aMeta.w*.68)*uLayout.w*flow;
-          float sy=uLayout.y+uLayout.z-y*uLayout.z*(.12+.88*local)+cos(swirl)*uLayout.z*.025*flow;
+          float delay=(1.0-y)*.32+aMeta.z*.25;
+          float local=smoothstep(0.0,1.0,clamp((uGrowth*1.55-delay)*1.06,0.0,1.0));
+          float flow=1.0-local, swirl=aMeta.y+flow*5.0+y*5.5+uTime*.35;
+          float sx=uLayout.x+(sin(swirl)*(.15+.48*uGrowth)+aMeta.w*.28)*uLayout.w*flow;
+          float sy=uLayout.y+uLayout.z-uGrowth*uLayout.z*.67+cos(swirl)*uLayout.z*.045*flow;
           vec2 target=vec2(uLayout.x+px*uLayout.w,uLayout.y+y*uLayout.z+depth*uLayout.w*.10);
           vec2 pos=mix(vec2(sx,sy),target,local);
-          float alpha=clamp((uGrowth-.02)*6.0,0.0,1.0)*(.48+.52*local);
+          float core=smoothstep(.04,.34,length(vec2(x,z))/max(y,.15));
+          float alpha=clamp((uGrowth-.01)*7.0,0.0,1.0)*(.48+.52*local)*mix(.28,1.0,core);
           if(aMeta.z<0.0){
-            float u=-aMeta.z; float theta=u*31.7301+uAngle*.65;
+            float u=-aMeta.z; float theta=u*23.56+uAngle*.65;
             float rr=(.96-u*.84); float dx=sin(theta)*rr, dz=cos(theta)*rr;
             pos=vec2(uLayout.x+(dx+aPos.x)*uLayout.w,uLayout.y+uLayout.z-u*uLayout.z*.9+(dz*.12+aPos.z)*uLayout.w);
-            alpha=smoothstep(-.035,.035,uRibbon-u);
+            alpha=.44*smoothstep(-.035,.035,uRibbon-u)*(dz<0.0?.55:1.0);
           }
-          float pulse=.68+.32*sin(uTime*(1.5+aMeta.x*.28)+aMeta.y);
-          vAlpha=alpha*(.62+.38*pulse)*(.88+clamp(depth,-.6,.6)*.18);
+          float pulse=.58+.42*sin(uTime*(1.5+aMeta.x*.31)+aMeta.y*2.0);
+          vAlpha=alpha*(.38+.62*pulse)*(.9+clamp(depth,-.6,.6)*.14);
           vColor=aColor;
           vec2 ndc=vec2(pos.x/uViewport.x*2.0-1.0,1.0-pos.y/uViewport.y*2.0);
           gl_Position=vec4(ndc,0.0,1.0);
@@ -108,32 +110,35 @@
       const data=[];
       const colors=[[.75,.38,.61],[.92,.60,.78],[1,.81,.91],[1,.96,1],[.88,.54,.77],[1,.72,.86]];
       function emit(x,z,y,size,phase,delay,drift,col){const c=colors[col];data.push(x,z,y,c[0],c[1],c[2],size,phase,delay,drift);}
-      // Organic, overlapping tiers. Branches droop at their tips and are built of fine individual points.
-      for(let tier=0;tier<14;tier++){
-        const y=.10+tier*.058, extent=Math.pow(y+.065,.76)*.91;
-        const count=14+tier*2;
+      // Uneven overlapping boughs, each with many short side branchlets that fan and droop.
+      for(let tier=0;tier<9;tier++){
+        const y=.11+tier*.091, extent=Math.pow(y+.09,.71)*(tier%2?.98:1.04);
+        const count=11+tier*2;
         for(let b=0;b<count;b++){
-          const angle=b/count*Math.PI*2+rand(-.14,.14), len=extent*rand(.78,1.12), phase=rand(0,7);
-          const n=Math.round((tier<4?165:220)*(portrait?.52:1));
+          const angle=b/count*Math.PI*2+rand(-.24,.24), len=extent*rand(.76,1.16), phase=rand(0,7), rise=rand(-.035,.035);
+          const n=Math.round((tier<3?300:460)*(portrait?.52:1));
           for(let j=0;j<n;j++){
-            const u=Math.pow(Math.random(),.68), rr=len*u+rand(-.016,.016), spray=(.035+.08*(1-u))*rand(-1,1), az=angle+spray;
-            const yy=y+.07*u*u+rand(-.023,.023)*(1.05-u);
+            const u=rand(.18,1), v=Math.pow(Math.random(),.75), side=Math.random()<.5?-1:1;
+            const rr=len*(u+v*.11*(1-u))+rand(-.014,.014);
+            const tangential=side*len*.32*(1-u*.55)*v+rand(-.018,.018);
+            const xx=Math.cos(angle)*rr-Math.sin(angle)*tangential, zz=Math.sin(angle)*rr+Math.cos(angle)*tangential;
+            const yy=y+rise+.065*u*u+.042*v+rand(-.020,.020);
             const rare=Math.random();const size=rare>.995?rand(3.6,6.5):rare>.91?rand(1.9,3.5):rand(.9,2.2);
-            emit(Math.cos(az)*rr,Math.sin(az)*rr,yy,size,phase+rand(-1,1),rand(0,.25),rand(-1,1),Math.floor(rand(0,colors.length)));
+            emit(xx,zz,yy,size,phase+rand(-2,2),rand(0,.25),rand(-1,1),Math.floor(rand(0,colors.length)));
           }
         }
       }
       // Finer volume points fill the silhouette; biased towards the perimeter for full, soft foliage.
       for(let i=0;i<(portrait?26000:50000);i++){
-        const y=rand(.105,.91), az=rand(0,Math.PI*2), r=Math.pow(Math.random(),.58)*Math.pow(y+.04,.76)*.87;
+        const y=rand(.105,.91), az=rand(0,Math.PI*2), r=(.17+.83*Math.pow(Math.random(),.45))*Math.pow(y+.07,.71)*.88;
         const wave=1+.07*sinSafe(y*45+az*3)+.04*Math.cos(az*7-y*31), rare=Math.random();
         emit(Math.cos(az)*r*wave,Math.sin(az)*r*wave,y,rare>.98?rand(2.6,4.8):rand(.85,2),rand(0,7),rand(0,.25),rand(-1,1),Math.floor(rand(0,colors.length)));
       }
       function sinSafe(x){return Math.sin(x)}
       // Ribbon is composed exclusively of sparkling points, with loose particle trails, not strokes.
-      for(let i=0;i<(portrait?7000:15000);i++){
-        const u=rand(.00001,.99999), tight=Math.random()>.15, jitter=tight?.008:.028, rare=Math.random();
-        emit(rand(-jitter,jitter),0,rand(-jitter,jitter),rare>.965?rand(3,5.5):rand(1,2.8),rand(0,7),-u,0,rare>.75?3:5);
+      for(let i=0;i<(portrait?4200:8500);i++){
+        const u=rand(.00001,.99999), tight=Math.random()>.66, jitter=tight?.015:.05, rare=Math.random();
+        emit(rand(-jitter,jitter),0,rand(-jitter,jitter),rare>.985?rand(3,5):rand(.9,2.5),rand(0,7),-u,0,rare>.82?3:5);
       }
       const arr=new Float32Array(data), buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
       const stride=10*4;
@@ -153,6 +158,7 @@
 
   const stars=Array.from({length:125},()=>({x:Math.random(),y:Math.random(),s:rand(.3,1.15),p:rand(0,7)}));
   const snow=Array.from({length:115},()=>({x:Math.random(),y:Math.random(),speed:rand(.007,.03),s:rand(.4,1.6),p:rand(0,6)}));
+  const air=Array.from({length:900},()=>({x:rand(-1.25,1.25),y:rand(-.08,1.1),size:rand(.45,1.65),p:rand(0,8),speed:rand(.006,.028)}));
   const sparks=Array.from({length:350},()=>({a:rand(0,Math.PI*2),r:rand(.15,1),p:rand(0,20),s:rand(.4,1.6)}));
   const lines=['// Christmas Eve','const tree = new Pine();','','const light = gift.open();','await light.spiral();','const dust = light.scatter();','await dust.gather();','','tree.formFrom(dust);','await dust.trace(ribbon);','tree.tip = heart(dust);'];
   function glow(x,y,r,color,opacity=1){
@@ -162,10 +168,11 @@
     ctx.fillStyle='#030205';ctx.fillRect(0,0,w,h);
     const sky=ctx.createRadialGradient(cx,base*.65,0,cx,base*.65,Math.max(w,h)*.6);sky.addColorStop(0,'#100914');sky.addColorStop(.52,'#08050a');sky.addColorStop(1,'#020204');ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
     for(const s of stars){let a=.17+.28*(.5+.5*Math.sin(t*.7+s.p));ctx.fillStyle=`rgba(255,218,238,${a})`;ctx.fillRect(s.x*w,s.y*h,s.s,s.s);}
+    ctx.save();ctx.globalCompositeOperation='screen';for(const p of air){let ay=((p.y-t*p.speed)%1.25+1.25)%1.25;let ax=cx+(p.x+.07*Math.sin(t*.24+p.p))*radius;ctx.globalAlpha=.12+.42*(.5+.5*Math.sin(t*1.8+p.p));ctx.fillStyle='#ffd2eb';ctx.fillRect(ax,top+ay*treeH,p.size,p.size);}ctx.restore();
     ctx.fillStyle='rgba(255,231,244,.65)';for(const s of snow){let x=(s.x*w+Math.sin(t*.25+s.p)*9+w)%w,y=((s.y+t*s.speed)%1)*h;ctx.globalAlpha=.25+.45*(.5+.5*Math.sin(t+s.p));ctx.beginPath();ctx.arc(x,y,s.s,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;
   }
   function ground(t){
-    glow(cx,base,treeH*.48,'rgba(255,192,225,.24)',.9);
+    glow(cx,base,treeH*.48,'rgba(255,192,225,.27)',.95);glow(cx,base-treeH*.04,treeH*.18,'rgba(255,229,245,.30)',.75);
     ctx.save();ctx.translate(cx,base);ctx.scale(1,.17);ctx.strokeStyle='rgba(236,161,207,.14)';ctx.lineWidth=1;
     for(let i=0;i<3;i++){ctx.beginPath();ctx.ellipse(0,0,radius*(.62+i*.26),radius*(.62+i*.26),0,0,Math.PI*2);ctx.stroke();}
     for(const s of sparks){let a=s.a+t*.035, r=radius*(.16+s.r*1.2);ctx.globalAlpha=.17+.45*(.5+.5*Math.sin(t*2+s.p));ctx.fillStyle='#f4c5df';ctx.fillRect(Math.cos(a)*r,Math.sin(a)*r,s.s,s.s*3);}ctx.restore();ctx.globalAlpha=1;
@@ -184,7 +191,7 @@
       const mist=smooth((growth-.45)/.5);
       for(let k=0;k<10;k++){
         const yy=.13+k*.078, rr=a*Math.pow(yy+.05,.76)*.84;
-        ctx.save();ctx.translate(cx,top+yy*h);ctx.scale(1,.22);
+        ctx.save();ctx.translate(cx+Math.sin(k*2.1)*a*.07,top+yy*h);ctx.scale(1,.34);
         const fog=ctx.createRadialGradient(0,0,0,0,0,Math.max(1,rr));
         fog.addColorStop(0,`rgba(244,190,224,${.105*mist})`);
         fog.addColorStop(.45,`rgba(219,151,200,${.055*mist})`);
